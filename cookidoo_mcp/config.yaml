@@ -2,7 +2,7 @@ name: "Cookidoo MCP Server"
 version: "1.1.0"
 slug: "cookidoo_mcp"
 description: "Unofficial remote MCP server that lets Claude search, read and upload Cookidoo recipes"
-url: "https://github.com/dolejsij/cookidoo-mcp-addon"
+url: "https://github.com/Freestylerrr/cookidoo-mcp-addon"
 arch:
   - amd64
   - aarch64

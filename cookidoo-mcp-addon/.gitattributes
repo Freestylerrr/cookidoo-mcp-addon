@@ -1,2 +1,0 @@
-# Keep LF line endings - the s6 service scripts break with CRLF
-* text=auto eol=lf

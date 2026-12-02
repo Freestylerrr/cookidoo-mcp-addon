@@ -35,7 +35,7 @@ here in a modified form.
 ## Installation
 
 1. Home Assistant → **Settings → Add-ons → Add-on store** → ⋮ → **Repositories**.
-2. Add `https://github.com/dolejsij/cookidoo-mcp-addon`.
+2. Add `https://github.com/Freestylerrr/cookidoo-mcp-addon`.
 3. Install **Cookidoo MCP Server**, fill in the configuration and start it.
 
 Configuration, exposing it to the internet and adding it to Claude are
