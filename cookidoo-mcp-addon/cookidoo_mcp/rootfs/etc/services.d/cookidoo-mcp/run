@@ -1,0 +1,48 @@
+#!/usr/bin/with-contenv bashio
+# ==============================================================================
+# Cookidoo MCP - service run script
+# ==============================================================================
+
+API_KEY=$(bashio::config 'api_key')
+COOKIDOO_EMAIL=$(bashio::config 'cookidoo_email')
+COOKIDOO_PASSWORD=$(bashio::config 'cookidoo_password')
+COOKIDOO_COUNTRY=$(bashio::config 'cookidoo_country')
+COOKIDOO_LANGUAGE=$(bashio::config 'cookidoo_language')
+RATE_LIMIT=$(bashio::config 'rate_limit_per_minute')
+PUBLIC_URL=$(bashio::config 'public_url')
+
+# --- Hard fail fast if misconfigured. Never start unauthenticated on a
+#     network-exposed port. ---
+if bashio::var.is_empty "${API_KEY}"; then
+    bashio::log.fatal "api_key is empty. Refusing to start an internet-facing MCP server without authentication."
+    exit 1
+fi
+
+if [ "${#API_KEY}" -lt 32 ]; then
+    bashio::log.fatal "api_key is shorter than 32 characters. Generate one with: openssl rand -hex 32"
+    exit 1
+fi
+
+if bashio::var.is_empty "${COOKIDOO_EMAIL}" || bashio::var.is_empty "${COOKIDOO_PASSWORD}"; then
+    bashio::log.fatal "cookidoo_email / cookidoo_password are not set."
+    exit 1
+fi
+
+if bashio::var.is_empty "${PUBLIC_URL}"; then
+    bashio::log.fatal "public_url is not set. Set it to the exact public HTTPS URL this add-on is reachable at, e.g. https://cookidoo.example.com (no trailing slash)."
+    exit 1
+fi
+
+export MCP_API_KEY="${API_KEY}"
+export COOKIDOO_EMAIL
+export COOKIDOO_PASSWORD
+export COOKIDOO_COUNTRY
+export COOKIDOO_LANGUAGE
+export MCP_PORT="8765"
+export MCP_RATE_LIMIT_PER_MINUTE="${RATE_LIMIT}"
+export MCP_PUBLIC_URL="${PUBLIC_URL}"
+
+bashio::log.info "Starting Cookidoo MCP server on port ${MCP_PORT} (rate limit: ${RATE_LIMIT}/min/IP)"
+
+cd /app
+exec s6-setuidgid mcp python3 run_server.py

@@ -1,0 +1,4 @@
+#!/usr/bin/with-contenv bashio
+if [ "$1" != "0" ] && [ "$1" != "256" ]; then
+    bashio::log.warning "Cookidoo MCP service exited with code $1"
+fi
