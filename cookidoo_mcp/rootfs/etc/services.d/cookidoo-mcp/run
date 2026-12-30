@@ -8,6 +8,7 @@ COOKIDOO_EMAIL=$(bashio::config 'cookidoo_email')
 COOKIDOO_PASSWORD=$(bashio::config 'cookidoo_password')
 COOKIDOO_COUNTRY=$(bashio::config 'cookidoo_country')
 COOKIDOO_LANGUAGE=$(bashio::config 'cookidoo_language')
+THERMOMIX_MODEL=$(bashio::config 'thermomix_model' 'TM7')
 RATE_LIMIT=$(bashio::config 'rate_limit_per_minute')
 PUBLIC_URL=$(bashio::config 'public_url')
 
@@ -38,6 +39,7 @@ export COOKIDOO_EMAIL
 export COOKIDOO_PASSWORD
 export COOKIDOO_COUNTRY
 export COOKIDOO_LANGUAGE
+export THERMOMIX_MODEL
 export MCP_PORT="8765"
 export MCP_RATE_LIMIT_PER_MINUTE="${RATE_LIMIT}"
 export MCP_PUBLIC_URL="${PUBLIC_URL}"

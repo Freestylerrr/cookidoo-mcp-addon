@@ -22,6 +22,16 @@ from cookidoo_api.helpers import (
 import aiohttp
 
 
+THERMOMIX_MODELS = ("TM5", "TM6", "TM7")
+DEFAULT_THERMOMIX_MODEL = "TM7"
+
+
+def get_thermomix_model() -> str:
+    """Return the configured Thermomix model, or the default if it is not valid."""
+    model = os.getenv("THERMOMIX_MODEL", "").strip().upper()
+    return model if model in THERMOMIX_MODELS else DEFAULT_THERMOMIX_MODEL
+
+
 def load_cookidoo_credentials() -> tuple[str, str]:
     """
     Load Cookidoo credentials from .env file.
@@ -176,7 +186,7 @@ class CookidooService:
             # Grouped by part, so that a rejected update can be narrowed down.
             parts = {
                 "name": {"name": name},
-                "tools": {"tools": ["TM6"]},
+                "tools": {"tools": [get_thermomix_model()]},
                 "servings": {"yield": {"value": servings, "unitText": "portion"}},
                 "times": {
                     "prepTime": prep_time * 60,

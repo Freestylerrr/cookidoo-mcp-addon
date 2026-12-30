@@ -15,6 +15,7 @@ as a remote MCP server, so it can be added as a custom connector in Claude
 |---|---|
 | `cookidoo_email` / `cookidoo_password` | Your Cookidoo login. |
 | `cookidoo_country` / `cookidoo_language` | Cookidoo locale, e.g. `cz` / `cs`. |
+| `thermomix_model` | Device that uploaded recipes are marked for: `TM5`, `TM6` or `TM7` (default). |
 | `api_key` | Random secret of 32+ characters. Generate with `openssl rand -hex 32`. **Required.** |
 | `rate_limit_per_minute` | Requests allowed per source IP per minute (default 30). |
 | `public_url` | Exact public HTTPS URL the add-on is reachable at, without trailing slash, e.g. `https://cookidoo.example.com`. **Required.** |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+
+- New option `thermomix_model` (TM5 / TM6 / TM7, default TM7): the device that
+  uploaded recipes are marked for. Previously always TM6.
+- Fix the broken recipe link returned by `upload_custom_recipe`.
+
 ## 1.1.2
 
 - `upload_custom_recipe`: when Cookidoo rejects a recipe, send its parts one by

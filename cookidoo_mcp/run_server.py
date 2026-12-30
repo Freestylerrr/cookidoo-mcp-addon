@@ -11,7 +11,7 @@ Wrapper around alexandrepa/mcp-cookidoo that adds:
   - a request body size cap
   - restrictive CORS on the MCP endpoint itself
   - fixed / additional tools (get_recipe_details, search_recipes,
-    get_collections) registered on top of upstream's FastMCP instance
+    get_collections, upload_custom_recipe) registered on top of upstream's FastMCP instance
 
 Upstream's server.py is used unmodified. The only upstream file replaced at
 build time is cookidoo_service.py (see the Dockerfile).
@@ -20,6 +20,7 @@ import base64
 import hashlib
 import hmac
 import html
+import json
 import logging
 import os
 import secrets
@@ -96,6 +97,8 @@ for _debug_tool_name in ("debug_cookidoo",):
 #        `description`. Result: quantities were always silently dropped.
 # Bug 2: upstream prints `total_time`/`active_time` as "X minutes" without
 #        converting - but cookidoo-api returns these in *seconds*.
+# Bug 3: upstream's upload_custom_recipe returns a broken recipe link
+#        ("https://https://..." and a path that does not exist).
 # Note:  cookidoo-api's CookidooShoppingRecipeDetails has no steps/
 #        instructions field at all - Cookidoo's API does not expose
 #        step-by-step cooking instructions through this endpoint. This is
@@ -300,6 +303,61 @@ async def get_collections(collection_type: str = "custom", page: int = 0) -> str
         lines.append("")
 
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Replacement for upstream's upload_custom_recipe (Bug 3 above).
+# ---------------------------------------------------------------------------
+
+try:
+    mcp.remove_tool("upload_custom_recipe")
+except Exception:
+    pass
+
+
+@mcp.tool()
+async def upload_custom_recipe(recipe_json: str) -> str:
+    """Upload a custom recipe to your Cookidoo account.
+
+    This tool creates a brand new recipe from scratch on your Cookidoo account.
+    Use 'generate_recipe_structure' first to validate your recipe data, then
+    pass the resulting JSON to this tool.
+
+    Args:
+        recipe_json: The validated recipe JSON from generate_recipe_structure
+    """
+    service = getattr(upstream, "_cookidoo_service", None)
+    api = getattr(upstream, "_cookidoo_api", None)
+    if not service or not api:
+        return "Not connected. Please run 'connect_to_cookidoo' first."
+
+    try:
+        recipe = upstream.CustomRecipe(**json.loads(recipe_json))
+    except json.JSONDecodeError as exc:
+        return f"Invalid JSON: {exc}"
+    except Exception as exc:
+        return f"Invalid recipe data: {exc}"
+
+    try:
+        recipe_id = await service.create_custom_recipe(
+            name=recipe.name,
+            ingredients=recipe.ingredients,
+            steps=recipe.steps,
+            servings=recipe.servings,
+            prep_time=recipe.prep_time,
+            total_time=recipe.total_time,
+            hints=recipe.hints,
+        )
+    except Exception as exc:
+        return f"Upload failed: {exc}"
+
+    base = str(api.api_endpoint).rstrip("/")
+    url = f"{base}/created-recipes/{api.localization.language}/{recipe_id}"
+    return (
+        f"Recipe '{recipe.name}' created successfully!\n\n"
+        f"Recipe ID: {recipe_id}\nURL: {url}"
+    )
+
 
 class RateLimiter:
     def __init__(self, limit_per_minute: int):
