@@ -55,4 +55,6 @@ change the key and reconnect.
 | `get_recipe_details` | Name, servings, times, difficulty and ingredients with quantities. Cookidoo's API does not return the cooking steps. |
 | `get_collections` | Lists your own (`custom`) or added curated (`managed`) collections and their recipes. |
 | `generate_recipe_structure` | Validates a custom recipe before upload. |
-| `upload_custom_recipe` | Creates a new custom recipe in your Cookidoo account. |
+| `upload_custom_recipe` | Creates a new custom recipe in your Cookidoo account, optionally with weighable ingredients and preset machine settings in its steps. |
+| `update_custom_recipe` | Replaces the content of an existing custom recipe. |
+| `get_custom_recipe` | Reads one of your custom recipes, including its steps. |

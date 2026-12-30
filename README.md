@@ -29,8 +29,8 @@ This repository only adds the Home Assistant packaging around it:
 - upstream and all Python dependencies pinned to tested versions.
 
 The add-on downloads upstream mcp-cookidoo at build time from its GitHub
-repository (pinned commit `6d45166`); only `cookidoo_service.py` is shipped
-here in a modified form.
+repository (pinned commit `6d45166`); `cookidoo_service.py`, `schemas.py`
+and `guided.py` are shipped here in a modified form.
 
 ## Installation
 

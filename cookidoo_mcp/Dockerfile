@@ -21,6 +21,9 @@ RUN git clone https://github.com/alexandrepa/mcp-cookidoo.git /app/mcp-cookidoo 
 # environment and keeps TLS certificate verification enabled.
 COPY cookidoo_service.py /app/mcp-cookidoo/cookidoo_service.py
 
+# Guided-cooking steps (weighable ingredients, preset machine settings)
+COPY schemas.py guided.py /app/mcp-cookidoo/
+
 # Install exact, tested dependency versions (upstream's own requirements
 # are unpinned and would pull in incompatible major versions).
 COPY requirements.lock.txt /app/requirements.lock.txt

@@ -11,10 +11,10 @@ Wrapper around alexandrepa/mcp-cookidoo that adds:
   - a request body size cap
   - restrictive CORS on the MCP endpoint itself
   - fixed / additional tools (get_recipe_details, search_recipes,
-    get_collections, upload_custom_recipe) registered on top of upstream's FastMCP instance
+    get_collections, custom recipe tools) registered on top of upstream's FastMCP instance
 
-Upstream's server.py is used unmodified. The only upstream file replaced at
-build time is cookidoo_service.py (see the Dockerfile).
+Upstream's server.py is used unmodified. cookidoo_service.py and schemas.py
+are replaced and guided.py is added at build time (see the Dockerfile).
 """
 import base64
 import hashlib
@@ -306,7 +306,8 @@ async def get_collections(collection_type: str = "custom", page: int = 0) -> str
 
 
 # ---------------------------------------------------------------------------
-# Replacement for upstream's upload_custom_recipe (Bug 3 above).
+# Custom recipes: replacement for upstream's upload_custom_recipe (Bug 3 above)
+# with guided-cooking steps, plus tools to read and update a custom recipe.
 # ---------------------------------------------------------------------------
 
 try:
@@ -314,49 +315,108 @@ try:
 except Exception:
     pass
 
+RECIPE_FORMAT = """
+The recipe is a JSON object: name, ingredients (list of strings such as
+"250 g flour"), steps, servings (1-20), prep_time and total_time (minutes) and
+hints (list of strings). It can be written directly, without calling
+generate_recipe_structure, which only supports plain-text steps.
 
-@mcp.tool()
+Each step is plain text or an object for guided cooking:
+- Link ingredients so that they can be weighed on the Thermomix. "text" is the
+  part of the step to highlight, "ingredient" the line of the ingredient list:
+  {"text": "Add 250 g flour.",
+   "ingredients": [{"text": "250 g flour", "ingredient": "250 g flour"}]}
+- Preset the machine. The text holds one {settings} placeholder per setting,
+  replaced by the written setting; best alone in its own step:
+  {"text": "{settings}",
+   "settings": [{"time": 180, "temperature": "37", "speed": "2"}]}
+  Times are in seconds. "mode" is one of:
+  manual (default): time, speed ("soft", "0.5" to "10"), optional temperature
+    ("37" to "120" or "varoma") and reverse (true/false)
+  dough: time
+  browning: time, temperature ("140" to "160"), power ("gentle"/"intense")
+  steaming: time, speed (up to "5"), reverse, accessory ("varoma",
+    "simmering_basket", "varoma_and_simmering_basket")
+  turbo: time (0.5, 1 or 2), pulses
+  blend: time, speed
+  warm_up: temperature, speed
+  rice_cooker: nothing else
+"""
+
+
+def _cookidoo_service():
+    if not getattr(upstream, "_cookidoo_api", None):
+        return None
+    return getattr(upstream, "_cookidoo_service", None)
+
+
+def _parse_recipe(recipe_json: str):
+    return upstream.CustomRecipe.model_validate_json(recipe_json)
+
+
+@mcp.tool(
+    description="Upload a new custom recipe to your Cookidoo account. To change a "
+    "recipe that was already uploaded, use update_custom_recipe.\n" + RECIPE_FORMAT
+)
 async def upload_custom_recipe(recipe_json: str) -> str:
-    """Upload a custom recipe to your Cookidoo account.
-
-    This tool creates a brand new recipe from scratch on your Cookidoo account.
-    Use 'generate_recipe_structure' first to validate your recipe data, then
-    pass the resulting JSON to this tool.
-
-    Args:
-        recipe_json: The validated recipe JSON from generate_recipe_structure
-    """
-    service = getattr(upstream, "_cookidoo_service", None)
-    api = getattr(upstream, "_cookidoo_api", None)
-    if not service or not api:
+    service = _cookidoo_service()
+    if not service:
         return "Not connected. Please run 'connect_to_cookidoo' first."
-
     try:
-        recipe = upstream.CustomRecipe(**json.loads(recipe_json))
-    except json.JSONDecodeError as exc:
-        return f"Invalid JSON: {exc}"
-    except Exception as exc:
+        recipe = _parse_recipe(recipe_json)
+    except ValueError as exc:
         return f"Invalid recipe data: {exc}"
-
     try:
-        recipe_id = await service.create_custom_recipe(
-            name=recipe.name,
-            ingredients=recipe.ingredients,
-            steps=recipe.steps,
-            servings=recipe.servings,
-            prep_time=recipe.prep_time,
-            total_time=recipe.total_time,
-            hints=recipe.hints,
-        )
+        recipe_id = await service.create_custom_recipe(recipe)
     except Exception as exc:
         return f"Upload failed: {exc}"
-
-    base = str(api.api_endpoint).rstrip("/")
-    url = f"{base}/created-recipes/{api.localization.language}/{recipe_id}"
     return (
         f"Recipe '{recipe.name}' created successfully!\n\n"
-        f"Recipe ID: {recipe_id}\nURL: {url}"
+        f"Recipe ID: {recipe_id}\nURL: {service._recipe_url(recipe_id)}"
     )
+
+
+@mcp.tool(
+    description="Replace the whole content of an existing custom recipe (its photo "
+    "is kept). Send the complete recipe, not only the changes.\n" + RECIPE_FORMAT
+)
+async def update_custom_recipe(recipe_id: str, recipe_json: str) -> str:
+    service = _cookidoo_service()
+    if not service:
+        return "Not connected. Please run 'connect_to_cookidoo' first."
+    try:
+        recipe = _parse_recipe(recipe_json)
+    except ValueError as exc:
+        return f"Invalid recipe data: {exc}"
+    try:
+        await service.update_custom_recipe(recipe_id, recipe)
+    except Exception as exc:
+        return f"Update failed, the recipe may be partly updated: {exc}"
+    return (
+        f"Recipe '{recipe.name}' updated successfully!\n\n"
+        f"Recipe ID: {recipe_id}\nURL: {service._recipe_url(recipe_id)}"
+    )
+
+
+@mcp.tool()
+async def get_custom_recipe(recipe_id: str) -> str:
+    """Get one of your own custom recipes as Cookidoo's raw JSON.
+
+    Includes the steps with their annotations (linked ingredients and machine
+    settings).
+
+    Args:
+        recipe_id: ID of the custom recipe, as returned by upload_custom_recipe
+            or as found at the end of its created-recipes URL
+    """
+    service = _cookidoo_service()
+    if not service:
+        return "Not connected. Please run 'connect_to_cookidoo' first."
+    try:
+        recipe = await service.get_custom_recipe(recipe_id)
+    except Exception as exc:
+        return f"Failed to get custom recipe: {exc}"
+    return json.dumps(recipe, ensure_ascii=False, indent=1)
 
 
 class RateLimiter:

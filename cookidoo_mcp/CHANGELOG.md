@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.4
+
+- Guided cooking in custom recipes: steps can link ingredients, so that they can
+  be weighed on the Thermomix, and preset time, temperature, speed and modes.
+- New tools `update_custom_recipe` and `get_custom_recipe`.
+- Send the steps separately from the rest of the recipe, as Cookidoo rejects
+  them in one request.
+
 ## 1.1.3
 
 - New option `thermomix_model` (TM5 / TM6 / TM7, default TM7): the device that
