@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+
+- `upload_custom_recipe`: when Cookidoo rejects a recipe, send its parts one by
+  one and report exactly which part or line was rejected.
+- Delete the incomplete recipe when an upload fails.
+- Send the cooking time as total minus preparation time instead of 0.
+
 ## 1.1.1
 
 - Fix `upload_custom_recipe` failing with "'Cookidoo' object has no attribute

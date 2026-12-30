@@ -170,36 +170,95 @@ class CookidooService:
 
             update_url = f"{base_url}/created-recipes/{locale}/{recipe_id}"
 
-            update_data = {
-                "name": name,
-                "image": None,
-                "isImageOwnedByUser": False,
-                "tools": ["TM6"],
-                "yield": {"value": servings, "unitText": "portion"},
-                "prepTime": prep_time * 60,
-                "cookTime": 0,
-                "totalTime": total_time * 60,
-                "ingredients": [{"type": "INGREDIENT", "text": ing} for ing in ingredients],
-                "instructions": [{"type": "STEP", "text": step} for step in steps],
-                "hints": "\n".join(hints) if hints and isinstance(hints, list) else (hints if hints else ""),
-                "workStatus": "PRIVATE",
-                "recipeMetadata": {
-                    "requiresAnnotationsCheck": False
-                }
+            if isinstance(hints, list):
+                hints = "\n".join(hints)
+
+            # Grouped by part, so that a rejected update can be narrowed down.
+            parts = {
+                "name": {"name": name},
+                "tools": {"tools": ["TM6"]},
+                "servings": {"yield": {"value": servings, "unitText": "portion"}},
+                "times": {
+                    "prepTime": prep_time * 60,
+                    "cookTime": max(0, total_time - prep_time) * 60,
+                    "totalTime": total_time * 60,
+                },
+                "ingredients": {
+                    "ingredients": [
+                        {"type": "INGREDIENT", "text": ing} for ing in ingredients
+                    ]
+                },
+                "steps": {
+                    "instructions": [{"type": "STEP", "text": step} for step in steps]
+                },
+                "hints": {"hints": hints or ""},
+                "image": {"image": None, "isImageOwnedByUser": False},
+                "work status": {"workStatus": "PRIVATE"},
+                "metadata": {"recipeMetadata": {"requiresAnnotationsCheck": False}},
             }
 
-            await asyncio.sleep(5)
+            async def patch(data: dict) -> Optional[str]:
+                """Send a partial update; return None if accepted, else the error."""
+                async with api_session.patch(
+                    update_url, json=data, headers=headers
+                ) as response:
+                    if response.status in (200, 204):
+                        return None
+                    return f"HTTP {response.status}: {(await response.text())[:300]}"
 
-            async with api_session.patch(update_url, json=update_data, headers=headers) as response:
-                response_text = await response.text()
-
-                if response.status not in [200, 204]:
-                    raise Exception(f"Failed to update recipe: {response_text}")
+            try:
+                await asyncio.sleep(5)
+                full_update = {k: v for part in parts.values() for k, v in part.items()}
+                error = await patch(full_update)
+                if error:
+                    # Send the parts one by one. If all of them are accepted,
+                    # the recipe is complete; otherwise report the culprits.
+                    rejected = await self._find_rejected_parts(patch, parts)
+                    if rejected:
+                        raise Exception(
+                            f"Cookidoo rejected the recipe content ({error}). "
+                            "Rejected parts: " + "; ".join(rejected)
+                        )
+            except Exception as e:
+                # Do not leave a half-filled recipe behind.
+                try:
+                    await self._api_client.remove_custom_recipe(recipe_id)
+                except Exception as cleanup_error:
+                    raise Exception(
+                        f"{e} | The incomplete recipe {recipe_id} could not be "
+                        f"deleted, please remove it manually: {cleanup_error}"
+                    ) from e
+                raise Exception(f"{e} | The incomplete recipe was deleted.") from e
 
             return recipe_id
 
         except Exception as e:
             raise Exception(f"Failed to create custom recipe: {str(e)}") from e
+
+    @staticmethod
+    async def _find_rejected_parts(patch, parts: dict[str, dict]) -> list[str]:
+        """
+        Send each part of a recipe separately and describe the rejected ones.
+
+        For a rejected list (ingredients, steps) every line is tried on its own
+        to find the offending one.
+        """
+        rejected = []
+        for part_name, data in parts.items():
+            error = await patch(data)
+            if not error:
+                continue
+
+            bad_lines = []
+            for key, value in data.items():
+                if isinstance(value, list) and value and isinstance(value[0], dict):
+                    for number, item in enumerate(value, start=1):
+                        if await patch({key: [item]}):
+                            bad_lines.append(f"line {number} {item['text']!r}")
+
+            detail = f" [{', '.join(bad_lines)}]" if bad_lines else ""
+            rejected.append(f"{part_name}{detail} ({error})")
+        return rejected
 
     @property
     def api_client(self) -> Optional[Cookidoo]:
