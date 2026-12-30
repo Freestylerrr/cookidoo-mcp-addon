@@ -9,6 +9,7 @@ COOKIDOO_LANGUAGE instead of being hardcoded, and TLS certificate
 verification is left enabled.
 """
 
+import asyncio
 import os
 from pathlib import Path
 from typing import Optional
@@ -19,7 +20,6 @@ from cookidoo_api.helpers import (
     get_localization_options,
 )
 import aiohttp
-import time
 
 
 def load_cookidoo_credentials() -> tuple[str, str]:
@@ -136,19 +136,16 @@ class CookidooService:
             raise Exception("Not authenticated. Please call login() first.")
 
         try:
-            auth_data = self._api_client.auth_data
-            if not auth_data:
-                raise Exception("No authentication data available")
-
             localization = self._api_client.localization
             url_parts = localization.url.split("/")
             base_url = f"{url_parts[0]}//{url_parts[2]}"
             locale = localization.language
 
+            # cookidoo-api 0.17.2 authenticates via session cookies, which
+            # aiohttp sends automatically; there is no bearer token.
             headers = {
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._api_client.auth_data.access_token}"
             }
 
             api_session = self._api_client._session
@@ -191,7 +188,7 @@ class CookidooService:
                 }
             }
 
-            time.sleep(5)
+            await asyncio.sleep(5)
 
             async with api_session.patch(update_url, json=update_data, headers=headers) as response:
                 response_text = await response.text()
